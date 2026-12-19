@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "quaternion.kreta",
+  "name": "KRÉTA",
+  "version": "1.0.0",
+  "author": "QuaternionDev",
+  "description": "Grades, averages, homework and timetable changes from e-KRÉTA (unofficial). Refreshes in the background every 30 minutes.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "KRÉTA",
+    "description": "Grades, homework and timetable changes",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": { "showAverage": true, "refreshMinutes": 30 },
+    "schema": [
+      { "key": "showAverage", "type": "boolean", "label": "Show overall average in the bar", "default": true },
+      { "key": "refreshMinutes", "type": "number", "label": "Background refresh in minutes (0 turns it off)", "default": 30 }
+    ]
+  }
+}
