@@ -1,6 +1,6 @@
 # KRÉTA widget for the Omarchy shell
 
-A bar widget for the Hungarian e-KRÉTA school system.
+A widget for the Hungarian e-KRÉTA school system.
 
 > Unofficial project, not affiliated with or endorsed by eKRÉTA Informatikai Zrt.
 > It uses the private API of the official mobile app, which may change without notice.
