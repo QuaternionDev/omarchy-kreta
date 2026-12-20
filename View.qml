@@ -43,10 +43,10 @@ PanelKeyCatcher {
   readonly property var absences: report && report.absences ? report.absences : null
   readonly property var dueHomework: homework.filter(function(h) { return !h.past }).slice(0, 3)
   readonly property var recentGrades: {
-    var all = []
-    for (var i = 0; i < subjects.length; i++)
-      for (var j = 0; j < subjects[i].grades.length; j++) {
-        var g = subjects[i].grades[j]
+    const all = []
+    for (let i = 0; i < subjects.length; i++)
+      for (let j = 0; j < subjects[i].grades.length; j++) {
+        const g = subjects[i].grades[j]
         all.push({ subject: subjects[i].name, date: g.date, value: g.value, text: g.text })
       }
     return all.sort(function(a, b) { return b.date.localeCompare(a.date) }).slice(0, 5)
@@ -55,7 +55,7 @@ PanelKeyCatcher {
   // Changes today or tomorrow turn the bar icon urgent.
   readonly property int urgentChanges: {
     var limit = isoDay(1), today = isoDay(0), count = 0
-    for (var i = 0; i < changes.length; i++)
+    for (let i = 0; i < changes.length; i++)
       if (changes[i].date >= today && changes[i].date <= limit) count++
     return count
   }

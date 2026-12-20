@@ -108,7 +108,7 @@ BarWidget {
     stdout: StdioCollector {
       onStreamFinished: {
         try {
-          var result = JSON.parse(text)
+          const result = JSON.parse(text)
           root.schools = result.schools || []
           if (result.error) root.errorCode = result.error
         } catch (e) { root.schools = [] }
