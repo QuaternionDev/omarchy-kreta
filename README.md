@@ -17,7 +17,7 @@ A widget for the Hungarian e-KRÉTA school system.
 
 ## Install
 
-Needs `python3` and `secret-tool` (libsecret).
+Needs the external tools `python3`, `secret-tool` (libsecret, for the keyring) and `xdg-open` (to open links in your browser). There are no other dependencies, and the plugin never edits your Omarchy or Hyprland configuration.
 
 ```bash
 omarchy plugin add https://github.com/QuaternionDev/omarchy-kreta.git --enable
@@ -28,6 +28,14 @@ Click the icon to sign in. Right-click refreshes. To toggle the popup from a key
 ```bash
 omarchy-shell quaternion.kreta toggle
 ```
+
+## Remove
+
+```bash
+omarchy plugin remove quaternion.kreta
+```
+
+Sign out in the popup first to delete the cached data and the keyring entry. Otherwise delete `~/.cache/quaternion.kreta/` by hand.
 
 ## Privacy
 
@@ -52,4 +60,4 @@ The project was mostly made using Claude Sonnet 5.5 by Anthropic, with some modi
 
 ## License
 
-MIT
+[MIT](LICENSE)
