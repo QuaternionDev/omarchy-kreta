@@ -48,6 +48,7 @@
   "error.missing_fields": "Enter your username and password.",
   "error.browser_code": "That address has no sign-in code. Copy the whole address of the mobil.e-kreta.hu page.",
   "error.keyring": "The keyring is unavailable or locked.",
+  "error.unsafe_storage": "The storage folder is not private to you, so nothing was read or saved. Check ownership and permissions of ~/.cache/quaternion.kreta.",
   "error.unexpected": "KRÉTA gave an unexpected answer.",
   "tab.overview": "Overview",
   "tab.subjects": "Subjects",

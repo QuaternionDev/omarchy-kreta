@@ -48,6 +48,7 @@
   "error.missing_fields": "Add meg a felhasználóneved és a jelszavad.",
   "error.browser_code": "Ebben a címben nincs belépési kód. Másold ki a mobil.e-kreta.hu oldal teljes címét.",
   "error.keyring": "A keyring nem elérhető vagy zárolva van.",
+  "error.unsafe_storage": "A tárolómappa nem csak a tiéd, ezért semmit nem olvastunk és nem mentettünk. Ellenőrizd a ~/.cache/quaternion.kreta tulajdonosát és jogosultságait.",
   "error.unexpected": "A KRÉTA váratlan választ adott.",
   "tab.overview": "Áttekintés",
   "tab.subjects": "Tantárgyak",

@@ -1,8 +1,12 @@
 """Run: python3 -B -m unittest discover -s tests"""
 import datetime as dt
 import pathlib
+import os
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -67,6 +71,89 @@ class Absences(unittest.TestCase):
         ])
         self.assertEqual((out["total"], out["justified"], out["pending"], out["unjustified"]), (3, 1, 1, 1))
         self.assertEqual((out["lates"], out["lateMinutes"]), (1, 7))
+
+
+class Storage(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = self.tmp.name
+
+    def test_creates_private_dir(self):
+        path = kreta.private_dir(self.base)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o700)
+
+    def test_rejects_symlinked_dir(self):
+        target = os.path.join(self.base, "elsewhere")
+        os.mkdir(target, 0o700)
+        os.symlink(target, os.path.join(self.base, kreta.APP))
+        with self.assertRaises(kreta.Fail) as ctx:
+            kreta.private_dir(self.base)
+        self.assertEqual(ctx.exception.code, "unsafe_storage")
+
+    def test_rejects_open_permissions(self):
+        path = os.path.join(self.base, kreta.APP)
+        os.mkdir(path)
+        os.chmod(path, 0o755)
+        with self.assertRaises(kreta.Fail):
+            kreta.private_dir(self.base)
+
+    def test_write_private_ignores_planted_files_and_is_0600(self):
+        path = os.path.join(kreta.private_dir(self.base), "data.json")
+        outside = os.path.join(self.base, "outside")
+        # A symlink at the old predictable name must not be followed.
+        os.symlink(outside, f"{path}.{os.getpid()}")
+        kreta.write_private(path, {"a": 1})
+        self.assertFalse(os.path.exists(outside))
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        self.assertEqual(kreta.read_private(path), {"a": 1})
+        self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if n.endswith(".tmp")], [])
+
+    def test_read_private_rejects_symlink_and_loose_mode(self):
+        directory = kreta.private_dir(self.base)
+        real = os.path.join(directory, "real.json")
+        kreta.write_private(real, {"a": 1})
+        link = os.path.join(directory, "link.json")
+        os.symlink(real, link)
+        self.assertIsNone(kreta.read_private(link))
+        os.chmod(real, 0o644)
+        self.assertIsNone(kreta.read_private(real))
+
+
+def done(code, err=""):
+    return subprocess.CompletedProcess([], code, "", err)
+
+
+class SignOut(unittest.TestCase):
+    def setUp(self):
+        patch = mock.patch.object(kreta, "cache_path", return_value="/nonexistent/data.json")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_failed_clear_with_entry_remaining_is_an_error(self):
+        with mock.patch.object(kreta, "secret_tool", return_value=done(1, "boom")), \
+             mock.patch.object(kreta, "load_session", return_value={"refresh_token": "x"}):
+            with self.assertRaises(kreta.Fail) as ctx:
+                kreta.clear_session()
+        self.assertEqual(ctx.exception.code, "keyring")
+
+    def test_failed_clear_with_entry_absent_is_fine(self):
+        with mock.patch.object(kreta, "secret_tool", return_value=done(1)), \
+             mock.patch.object(kreta, "load_session", return_value=None):
+            kreta.clear_session()
+
+    def test_unreadable_keyring_is_an_error(self):
+        with mock.patch.object(kreta, "secret_tool", return_value=done(1, "locked")):
+            with self.assertRaises(kreta.Fail):
+                kreta.clear_session()
+
+    def test_logout_keeps_state_when_keyring_fails(self):
+        with mock.patch.object(kreta, "load_session", return_value={"refresh_token": "x"}), \
+             mock.patch.object(kreta, "secret_tool", return_value=done(1, "boom")), \
+             mock.patch.object(kreta, "request") as req:
+            with self.assertRaises(kreta.Fail):
+                kreta.run("logout", [], {})
+            req.assert_not_called()
 
 
 class Safety(unittest.TestCase):

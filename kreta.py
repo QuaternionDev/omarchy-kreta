@@ -20,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import subprocess
 import sys
 import urllib.error
@@ -93,37 +94,78 @@ def parse_json(text):
 
 # ---- Storage ----------------------------------------------------------------
 
-def cache_dir():
-    base = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
+def private_dir(base):
+    """Our own directory under base: owned by us, not a symlink, closed to everyone else."""
     path = os.path.join(base, APP)
-    os.makedirs(path, mode=0o700, exist_ok=True)
+    os.makedirs(base, exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(path, 0o700)
+    try:
+        # O_NOFOLLOW refuses a symlink; fstat then judges the directory we hold open.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError as err:
+        raise Fail("unsafe_storage") from err
+    try:
+        info = os.fstat(fd)
+    finally:
+        os.close(fd)
+    if info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise Fail("unsafe_storage")
     return path
+
+
+def cache_dir():
+    return private_dir(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"))
 
 
 def runtime_dir():
     base = os.environ.get("XDG_RUNTIME_DIR")
-    if not base:
-        return cache_dir()
-    path = os.path.join(base, APP)
-    os.makedirs(path, mode=0o700, exist_ok=True)
-    return path
+    return private_dir(base) if base else cache_dir()
 
 
 def write_private(path, value):
-    tmp = f"{path}.{os.getpid()}"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(value, handle, ensure_ascii=False)
-    os.replace(tmp, path)
+    # A fresh, exclusively created 0600 file, then an atomic swap into place.
+    directory = os.path.dirname(path)
+    for _ in range(10):
+        tmp = os.path.join(directory, f".{os.path.basename(path)}.{secrets.token_hex(8)}.tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            break
+        except FileExistsError:
+            continue
+    else:
+        raise Fail("unsafe_storage")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            json.dump(value, handle, ensure_ascii=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
 
 
 def read_private(path):
     try:
-        with open(path, encoding="utf-8") as handle:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            return None
+        with os.fdopen(fd, encoding="utf-8") as handle:
+            fd = -1
             value = json.load(handle)
         return value if isinstance(value, dict) else None
     except (OSError, ValueError):
         return None
+    finally:
+        if fd >= 0:
+            os.close(fd)
 
 
 def remove(path):
@@ -164,14 +206,18 @@ def save_session(session):
 
 
 def clear_session():
-    secret_tool("clear", "service", APP)
     remove(cache_path())
+    res = secret_tool("clear", "service", APP)
+    if res.returncode != 0 and load_session() is not None:
+        # Failed, and the entry is still there (load_session raises if the keyring is unreadable).
+        raise Fail("keyring")
 
 
 @contextlib.contextmanager
 def locked():
     # Refresh tokens rotate, and there is one widget per monitor.
-    with open(os.path.join(runtime_dir(), "lock"), "w") as handle:
+    fd = os.open(os.path.join(runtime_dir(), "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
 
